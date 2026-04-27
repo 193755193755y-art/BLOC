@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BLOC | Multi-Object ERP (Fixed)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            background-color: #030303;
+            font-family: 'Inter', sans-serif;
+            color: white;
+            height: 100vh;
+            margin: 0;
+            display: flex;
+            overflow: hidden;
+        }
+        /* Sidebar */
+        .sidebar {
+            width: 280px;
+            background: rgba(255,255,255,0.01);
+            border-right: 1px solid rgba(255,255,255,0.05);
+            display: flex;
+            flex-direction: column;
+            padding: 24px;
+        }
+        .obj-card {
+            background: rgba(255,255,255,0.03);
+            border: 1px solid rgba(255,255,255,0.05);
+            padding: 16px;
+            border-radius: 16px;
+            margin-bottom: 12px;
+            cursor: pointer;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .obj-card.active {
+            background: rgba(99, 102, 241, 0.15);
+            border-color: #6366f1;
+            box-shadow: 0 0 20px rgba(99, 102, 241, 0.1);
+        }
+        .obj-card:hover:not(.active) { background: rgba(255,255,255,0.08); }
+
+        /* Main */
+        .main-content {
+            flex: 1;
+            display: grid;
+            grid-template-rows: auto 1fr;
+            padding: 24px;
+            gap: 24px;
+            background: radial-gradient(circle at top right, rgba(99, 102, 241, 0.05), transparent);
+        }
+        .glass {
+            background: rgba(255, 255, 255, 0.02);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            border-radius: 24px;
+            padding: 20px;
+        }
+        .editable { border-bottom: 1px dashed rgba(255,255,255,0.2); cursor: text; padding: 2px 4px; border-radius: 4px; }
+        .editable:focus { outline: none; background: rgba(255,255,255,0.05); border-bottom-color: #6366f1; }
+
+        /* Input Range Fix */
+        input[type=range] {
+            -webkit-appearance: none;
+            width: 100%;
+            background: transparent;
+            cursor: pointer;
+            height: 20px; /* Увеличена зона нажатия */
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            height: 4px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 2px;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 14px;
+            width: 14px;
+            border-radius: 50%;
+            background: #fff;
+            margin-top: -5px;
+            box-shadow: 0 0 10px rgba(99, 102, 241, 0.5);
+            border: 2px solid #6366f1;
+            transition: transform 0.1s;
+        }
+        input[type=range]:active::-webkit-slider-thumb { transform: scale(1.3); }
+
+        /* Ring */
+        .ring-segment {
+            fill: none; stroke-width: 14; stroke-linecap: round;
+            stroke-dasharray: 146.6 440; transition: stroke-dasharray 0.5s ease;
+        }
+        .task-item { transition: background 0.2s; }
+        .task-item:hover { background: rgba(255,255,255,0.04); }
+    </style>
+</head>
+<body>
+    <div class="sidebar">
+        <h2 class="text-2xl font-black italic mb-10 tracking-tighter uppercase">BLOC<span class="text-indigo-500">.</span></h2>
+        <div id="objects-list" class="flex-1 overflow-y-auto pr-2"></div>
+        <button onclick="addNewObject()" class="mt-6 w-full bg-indigo-600 hover:bg-indigo-500 text-white text-[10px] font-black py-4 rounded-2xl transition-all uppercase tracking-[0.2em]">
+            + Добавить объект
+        </button>
+    </div>
+
+    <div class="main-content" id="dashboard-ui">
+        <div class="glass flex justify-between items-center px-10 py-4">
+            <div class="flex gap-10">
+                <div>
+                    <span class="text-[9px] text-gray-500 font-black uppercase tracking-widest block mb-1">Название объекта</span>
+                    <h3 id="ui-name" contenteditable="true" oninput="saveCurrentData()" class="text-sm font-bold uppercase editable">---</h3>
+                </div>
+                <div class="w-px h-10 bg-white/10 self-center"></div>
+                <div>
+                    <span class="text-[9px] text-amber-500 font-black uppercase tracking-widest block mb-1">Критическая проблема</span>
+                    <p id="ui-problem" contenteditable="true" oninput="saveCurrentData()" class="text-sm font-bold text-amber-200 editable uppercase">---</p>
+                </div>
+            </div>
+            <div class="bg-indigo-500/5 border border-indigo-500/20 px-6 py-2 rounded-2xl text-right">
+                <span class="text-[9px] text-indigo-400 font-black uppercase tracking-widest block mb-1">Дедлайн сдачи</span>
+                <p id="ui-deadline" contenteditable="true" oninput="saveCurrentData()" class="text-sm font-black editable">---</p>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-12 gap-6 overflow-hidden">
+            <div class="col-span-3 glass flex flex-col items-center justify-center">
+                <div class="relative w-52 h-52">
+                    <svg viewBox="0 0 200 200" class="w-full h-full transform -rotate-90">
+                        <circle cx="100" cy="100" r="70" stroke="rgba(255,255,255,0.03)" stroke-width="14" fill="none" />
+                        <circle id="seg-1" cx="100" cy="100" r="70" class="ring-segment" stroke="#10b981" style="transform: rotate(0deg); transform-origin: 50% 50%;" />
+                        <circle id="seg-2" cx="100" cy="100" r="70" class="ring-segment" stroke="#6366f1" style="transform: rotate(120deg); transform-origin: 50% 50%;" />
+                        <circle id="seg-3" cx="100" cy="100" r="70" class="ring-segment" stroke="#a855f7" style="transform: rotate(240deg); transform-origin: 50% 50%;" />
+                    </svg>
+                    <div class="absolute inset-0 flex flex-col items-center justify-center">
+                        <span id="ui-total-perc" class="text-5xl font-black italic">0%</span>
+                        <span class="text-[10px] text-gray-500 uppercase tracking-[0.3em] font-black mt-2">Status</span>
+                    </div>
+                </div>
+                <div class="mt-10 space-y-3 w-full px-6">
+                    <div class="flex justify-between items-center"><div class="flex items-center gap-2"><div class="w-2 h-2 rounded-full bg-emerald-500"></div><span class="text-[10px] text-gray-400 font-bold uppercase">Черновой</span></div><span id="leg-1" class="text-xs font-black">0%</span></div>
+                    <div class="flex justify-between items-center"><div class="flex items-center gap-2"><div class="w-2 h-2 rounded-full bg-indigo-500"></div><span class="text-[10px] text-gray-400 font-bold uppercase">Предчистовой</span></div><span id="leg-2" class="text-xs font-black text-indigo-400">0%</span></div>
+                    <div class="flex justify-between items-center"><div class="flex items-center gap-2"><div class="w-2 h-2 rounded-full bg-purple-500"></div><span class="text-[10px] text-gray-400 font-bold uppercase">Финишный</span></div><span id="leg-3" class="text-xs font-black text-purple-400">0%</span></div>
+                </div>
+            </div>
+
+            <div class="col-span-9 grid grid-cols-3 gap-6 overflow-hidden">
+                <div class="flex flex-col gap-3 overflow-y-auto pr-2" id="col-1"></div>
+                <div class="flex flex-col gap-3 overflow-y-auto border-x border-white/5 px-4" id="col-2"></div>
+                <div class="flex flex-col gap-3 overflow-y-auto pr-2" id="col-3"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let objects = JSON.parse(localStorage.getItem('bloc_storage')) || [{
+            id: Date.now(),
+            name: "Smartpolet 3.2 кв 282",
+            problem: "Нет ламината ❗",
+            deadline: "30.04 (3 дня)",
+            tasks: Array.from({length: 18}, (_, i) => ({
+                id: i + 1, 
+                s: i < 6 ? 1 : i < 12 ? 2 : 3, 
+                t: ["Электромонтаж", "Кондиционеры", "Штукатурка", "Водопровод", "Гидроизоляция", "ГКЛ Короба", "Шпатлевка", "Обои", "Плитка", "Ванна", "Ламинат", "Балкон", "Потолки", "Розетки", "Двери", "Плинтус", "Сантехника", "Клининг"][i],
+                p: i < 7 ? 100 : 0
+            }))
+        }];
+
+        let activeId = objects[0].id;
+
+        function renderSidebar() {
+            const list = document.getElementById('objects-list');
+            list.innerHTML = '';
+            objects.forEach(obj => {
+                const total = Math.round(obj.tasks.reduce((acc, t) => acc + t.p, 0) / 18);
+                list.innerHTML += `
+                    <div class="obj-card ${obj.id === activeId ? 'active' : ''}" onclick="switchObject(${obj.id})">
+                        <p class="text-xs font-black truncate uppercase mb-2">${obj.name}</p>
+                        <div class="flex justify-between items-center gap-4">
+                            <div class="h-1 bg-white/5 flex-1 rounded-full overflow-hidden">
+                                <div class="h-full bg-indigo-500" style="width: ${total}%"></div>
+                            </div>
+                            <span class="text-[10px] font-black italic">${total}%</span>
+                        </div>
+                    </div>
+                `;
+            });
+        }
+
+        function switchObject(id) {
+            activeId = id;
+            const obj = objects.find(o => o.id === id);
+            
+            document.getElementById('ui-name').innerText = obj.name;
+            document.getElementById('ui-problem').innerText = obj.problem;
+            document.getElementById('ui-deadline').innerText = obj.deadline;
+
+            for(let i=1; i<=3; i++) {
+                const col = document.getElementById(`col-${i}`);
+                col.innerHTML = `<h4 class="text-[10px] font-black uppercase tracking-[0.2em] text-gray-500 mb-4 sticky top-0 bg-[#030303]/90 backdrop-blur py-2 z-10">${i==1?'I. Черновой':i==2?'II. Предчистовой':'III. Финишный'}</h4>`;
+                obj.tasks.filter(t => t.s === i).forEach(task => {
+                    col.innerHTML += `
+                        <div class="glass p-4 task-item">
+                            <div class="flex justify-between mb-3 px-1">
+                                <span class="text-[10px] text-gray-400 font-bold uppercase tracking-tight truncate w-3/4">${task.t}</span>
+                                <span id="perc-label-${task.id}" class="text-[10px] font-black italic text-white">${task.p}%</span>
+                            </div>
+                            <input type="range" min="0" max="100" value="${task.p}" oninput="fastUpdate(${task.id}, this.value)">
+                        </div>
+                    `;
+                });
+            }
+            renderSidebar();
+            updateGauges();
+        }
+
+        // БЫСТРОЕ ОБНОВЛЕНИЕ БЕЗ ПЕРЕРИСОВКИ СПИСКА
+        function fastUpdate(taskId, val) {
+            const obj = objects.find(o => o.id === activeId);
+            const task = obj.tasks.find(t => t.id === taskId);
+            task.p = parseInt(val);
+            
+            // 1. Обновляем текст процентов конкретной задачи
+            document.getElementById(`perc-label-${taskId}`).innerText = val + '%';
+            
+            // 2. Обновляем круги и общие итоги
+            updateGauges();
+            
+            // 3. Сохраняем в память (тихо)
+            localStorage.setItem('bloc_storage', JSON.stringify(objects));
+        }
+
+        function updateGauges() {
+            const obj = objects.find(o => o.id === activeId);
+            let totalSum = 0;
+            const sSums = {1:0, 2:0, 3:0};
+            
+            obj.tasks.forEach(t => {
+                totalSum += t.p;
+                sSums[t.s] += t.p;
+            });
+
+            const globalPerc = Math.round(totalSum / 18);
+            document.getElementById('ui-total-perc').innerText = globalPerc + '%';
+            
+            for(let i=1; i<=3; i++) {
+                const perc = Math.round(sSums[i] / 6);
+                document.getElementById(`seg-${i}`).style.strokeDasharray = `${(perc/100) * 146.6} 440`;
+                document.getElementById(`leg-${i}`).innerText = perc + '%';
+            }
+        }
+
+        function saveCurrentData() {
+            const obj = objects.find(o => o.id === activeId);
+            obj.name = document.getElementById('ui-name').innerText;
+            obj.problem = document.getElementById('ui-problem').innerText;
+            obj.deadline = document.getElementById('ui-deadline').innerText;
+            localStorage.setItem('bloc_storage', JSON.stringify(objects));
+            renderSidebar();
+        }
+
+        function addNewObject() {
+            const newObj = {
+                id: Date.now(),
+                name: "Новая квартира",
+                problem: "Нет проблем",
+                deadline: "31.12.2024",
+                tasks: Array.from({length: 18}, (_, i) => ({
+                    id: Date.now() + i, // unique ID
+                    s: i < 6 ? 1 : i < 12 ? 2 : 3,
+                    t: ["Электромонтаж", "Кондиционеры", "Штукатурка", "Водопровод", "Гидроизоляция", "ГКЛ Короба", "Шпатлевка", "Обои", "Плитка", "Ванна", "Ламинат", "Балкон", "Потолки", "Розетки", "Двери", "Плинтус", "Сантехника", "Клининг"][i],
+                    p: 0
+                }))
+            };
+            objects.push(newObj);
+            activeId = newObj.id;
+            localStorage.setItem('bloc_storage', JSON.stringify(objects));
+            switchObject(activeId);
+        }
+
+        // Запуск
+        switchObject(activeId);
+    </script>
+</body>
+</html>
